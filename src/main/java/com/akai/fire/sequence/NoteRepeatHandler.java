@@ -11,7 +11,7 @@ public class NoteRepeatHandler {
 	private final DrumSequenceMode parent;
 	private final BooleanValueObject noteRepeatActive = new BooleanValueObject();
 	private boolean repeatButtonHeld = false;
-	private double currentArpRate = ARP_RATES[1];
+	private double currentArpRate = ARP_RATES[DEFAULT_ARP_INDEX];
 	private static final double[] ARP_RATES = new double[] { 0.125, 0.25, 0.5, 1.0, 1.0 / 12, 1.0 / 6, 1.0 / 3,
 			2.0 / 3 };
 	private static final String[] GRID_RATES_STR = new String[] { "1/32", "1/16", "1/8", "1/4", //
@@ -19,12 +19,14 @@ public class NoteRepeatHandler {
 	private final Arpeggiator arp;
 	private final NoteInput noteInput;
 	private int selectedArpIndex;
+	// 1/16: the rate note repeat starts with and a push of the Select knob goes back to
+	private static final int DEFAULT_ARP_INDEX = 1;
 
 	public NoteRepeatHandler(final DrumSequencerExtension driver, final DrumSequenceMode drumSequenceMode) {
 		this.parent = drumSequenceMode;
 		this.noteInput = driver.getNoteInput();
 		this.setNoteInputVelocity(parent.getAccentHandler().getCurrenVel());
-		this.selectedArpIndex = 1;
+		this.selectedArpIndex = DEFAULT_ARP_INDEX;
 		arp = noteInput.arpeggiator();
 		arp.usePressureToVelocity().set(true);
 		// arp.shuffle().set(true);
@@ -59,10 +61,18 @@ public class NoteRepeatHandler {
 		return noteRepeatActive;
 	}
 
-	/** Select knob pushed: put the pitch parameter the knob turns back to its default (0). */
+	/**
+	 * Select knob pushed: put what the knob turns back to its default. With note repeat on that is its
+	 * rate (1/16), otherwise the pitch parameter (0).
+	 */
 	void handleMainEncoderPress() {
+		if (arp.isEnabled().get()) {
+			setNoteRateValue(DEFAULT_ARP_INDEX);
+			parent.getOled().clearScreenDelayed();
+			return;
+		}
 		final PadHandler padHandler = parent.getPadHandler();
-		if (arp.isEnabled().get() || padHandler.selectedPad == null) {
+		if (padHandler.selectedPad == null) {
 			return;
 		}
 		// same detection and order as for turning the knob, see handleMainEncoder

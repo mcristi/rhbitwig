@@ -3,6 +3,7 @@ package com.akai.fire;
 import com.bitwig.extension.api.PlatformType;
 import com.bitwig.extension.controller.AutoDetectionMidiPortNamesList;
 import com.bitwig.extension.controller.ControllerExtensionDefinition;
+import com.bitwig.extension.controller.ControllerIcon;
 import com.bitwig.extension.controller.api.ControllerHost;
 
 import java.util.UUID;
@@ -55,7 +56,12 @@ public class DrumSequencerDefinition extends ControllerExtensionDefinition {
 
     @Override
     public int getRequiredAPIVersion() {
-        return 20;
+        return 26;
+    }
+
+    @Override
+    public ControllerIcon getIcon() {
+        return ControllerIcon.PADS;
     }
 
     @Override

@@ -9,6 +9,8 @@ public class ResolutionHander {
 			1.0 / 12, 1.0 / 6, 1.0 / 3, 2.0 / 3 };
 	private static final String[] GRID_RATES_STR = new String[] { "1/32", "1/16", "1/8", "1/4", "1/2", "1/1", //
 			"1/32T", "1/16T", "1/8T", "1/4T" };
+	// 1/16: what a push of the Select knob goes back to
+	private static final int DEFAULT_GRID_INDEX = 1;
 
 	public ResolutionHander(final DrumSequenceMode drumSequenceMode) {
 		this.parent = drumSequenceMode;
@@ -52,9 +54,12 @@ public class ResolutionHander {
 		parent.getOled().clearScreenDelayed();
 	}
 
+	/** Select knob pushed: the grid goes back to 1/16. */
 	public void handeMainEncoderPress(final boolean press) {
-		final int index = resValue();
-		parent.getOled().valueInfo("Grid", GRID_RATES_STR[index]);
+		if (press) {
+			parent.getPositionHandler().setGridResolution(GRID_RATES[DEFAULT_GRID_INDEX]);
+			parent.getOled().valueInfo("Grid", GRID_RATES_STR[DEFAULT_GRID_INDEX]);
+		}
 		parent.getOled().clearScreenDelayed();
 	}
 

@@ -231,6 +231,16 @@ public class OledDisplay {
 		barValue(value, min, max);
 	}
 
+	/** @param valueText what to show for the value; the bar still follows value within min..max */
+	public void paramInfoText(final String paramName, final double value, final String valueText,
+			final String details, final double min, final double max) {
+		sendString(0, TextJustification.CENTER, 0, details);
+		sendString(2, TextJustification.CENTER, 1, paramName);
+		sendString(2, TextJustification.CENTER, 3, valueText);
+		sendString(0, TextJustification.CENTER, 5, "");
+		barValue(value, min, max);
+	}
+
 	public void paramInfoDuration(final String paramName, final double duration, final String details,
 			final double gridRes) {
 		final double stepLen = duration / gridRes;

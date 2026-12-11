@@ -43,7 +43,11 @@ public enum NoteStepAccess implements EncoderAccess {
 			NoteValueUnit.PERCENT, -1, 1, 0.01, 0.25, 0.0),
 	REPEAT_VEL_END("Rpt.Vel.End", ns -> ns.repeatVelocityEnd(), //
 			(final NoteStep ns, final double v) -> ns.setRepeatVelocityEnd(v), //
-			NoteValueUnit.PERCENT, -1, 1, 0.01, 0.25, 0.0);
+			NoteValueUnit.PERCENT, -1, 1, 0.01, 0.25, 0.0),
+	// not on a touch encoder: the Select knob nudges, see StepValueBar
+	NUDGE("Nudge", ns -> ns.offset(), //
+			(final NoteStep ns, final double v) -> ns.setOffset(v), //
+			NoteValueUnit.PERCENT, -0.5, 0.5, 0.01, 1.0, 0.0);
 
 //	TRANSPOSE("Transpose", ns -> ns.transpose(), //
 //			(final NoteStep ns, final double v) -> ns.setTranspose(v), //

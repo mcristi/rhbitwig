@@ -72,10 +72,31 @@
 - Paste mode: while keeping the copy button pressed paste the copied step to the selected current step
 
 ### Select knob
-- Select knob affects the currently selected drum rack device as follows: 
+What the knob does depends on the mode; the first that applies wins: step held, Shift, note repeat, pad.
+
+#### Pad (default)
+- Turn: affects the currently selected drum rack device as follows:
   - if 1st in chain is a Sampler: change in steps the 5th param (Pitch)
-  - if 1st in chain is a Drum Device (e.g. V9 Kick): change in steps the 1st param (Tune) 
+  - if 1st in chain is a Drum Device (e.g. V9 Kick): change in steps the 1st param (Tune)
   - if 1st in chain is Note Transpose: change in steps the 2nd param (Semis)
-- Push Select knob: reset that parameter (Tune / Pitch) to its default; for a Note Transpose, back to the original pitch of the sample (pad key moved to C3)
-- Shift + Select knob: change grid resolution
-- Note Repeat enabled + Select knob: change note repeat rate value
+- Push: reset that parameter (Tune / Pitch) to its default; for a Note Transpose, back to the original pitch of the sample (pad key moved to C3)
+
+#### Note Repeat enabled
+- Turn: change note repeat rate value
+- Push: note repeat rate back to 1/16
+
+#### Shift held
+- Turn: change grid resolution
+- Push: grid resolution back to 1/16
+
+#### Step held: nudge (API 26, needs Bitwig Studio 6.2+)
+- Turn: nudge the note off the grid, earlier (left) or later (right), by 1% of a step per click, up to 44% either way. With several steps held all of them are nudged
+- Shift + turn: nudge by 0.25% per click. Shift pressed while a step is held does not switch the steps to the operator view and does not show the Shift help on the display
+- Push: note back on the grid
+- The step is not removed when released
+- While nudging, the second pad row shows the nudge of the step pressed last as a pair of purple pads: pads 8 and 9 for a note on the grid, moving one pad to the left or right per 1/16 of a step (6.25%). In between the pair glides: the pad it leaves fades out while the next one fades in
+- Pressing pad 8 or 9 of that row puts the note back on the grid, the other pads set the nudge directly, in steps of 6.25%
+- Moving the pattern (Grid left / right) and copying steps, pads or clips keep the nudge of the notes
+
+### General
+- Connected controllers indicator shows the pads icon (API 26, needs Bitwig Studio 6.2+)

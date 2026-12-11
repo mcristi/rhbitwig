@@ -67,6 +67,10 @@ public class DrumSequenceMode extends Layer {
     private final BooleanValueObject deleteHeld = new BooleanValueObject();
     private final BooleanValueObject fixedLengthHeld = new BooleanValueObject();
     private final BooleanValueObject shiftActive = new BooleanValueObject();
+    // Shift was pressed while steps were held: it is the fine adjust for them (nudge, encoders), so
+    // the steps keep their normal look instead of switching to the operator view, and the display
+    // does not show the Shift help
+    private boolean shiftForHeldSteps = false;
     private final BooleanValueObject clipLaunchModeQuant = new BooleanValueObject();
     private final BooleanValueObject lengthDisplay = new BooleanValueObject();
 
@@ -200,11 +204,18 @@ public class DrumSequenceMode extends Layer {
         final BiColorButton shiftButton = driver.getButton(NoteAssign.SHIFT);
         shiftButton.bindPressed(mainLayer, pressed -> {
             if (pressed) {
+                shiftForHeldSteps = !heldSteps.isEmpty();
                 shiftActive.set(true);
-                oled.detailInfo("Shift", "+ pad: toggle colors\n+ mode: alt mode\n+ select: grid size\n+ knob: fine adjust\n+ mute/solo: pin\n+ grid </>: step page\nsteps show operators");
+                // the help is about Shift on its own; with steps held the display stays with their values
+                if (!shiftForHeldSteps) {
+                    oled.detailInfo("Shift", "+ pad: toggle colors\n+ mode: alt mode\n+ select: grid size\n+ knob: fine adjust\n+ mute/solo: pin\n+ grid </>: step page\nsteps show operators");
+                }
             } else {
+                if (!shiftForHeldSteps) {
+                    oled.clearScreenDelayed();
+                }
+                shiftForHeldSteps = false;
                 shiftActive.set(false);
-                oled.clearScreenDelayed();
             }
         }, BiColorLightState.GREEN_HALF, BiColorLightState.OFF);
 
@@ -325,7 +336,7 @@ public class DrumSequenceMode extends Layer {
             final double duration = copyNote.duration();
             final NoteStep source = copyNote;
             expectedNoteChanges.put(index, dest -> applyValues(dest, source));
-            cursorClip.setStep(index, 0, vel, duration);
+            cursorClip.setStep(0, index, 0, vel, duration, source.offset());
         } else if (note != null && note.state() == State.NoteOn) {
             copyNote = note;
         }
@@ -337,8 +348,8 @@ public class DrumSequenceMode extends Layer {
             final State state = assignments[index] == null ? State.Empty : assignments[index].state();
 
             // Shift alone, not as part of a combination like Shift + Last Step
-            if (isShiftHeld() && !fixedLengthHeld.get() && !copyHeld.get() && !deleteHeld.get()
-                    && !selectHeld.get()) {
+            if (isShiftHeld() && !shiftForHeldSteps && !fixedLengthHeld.get() && !copyHeld.get()
+                    && !deleteHeld.get() && !selectHeld.get()) {
                 // operator view: every note in the color of its operators, no blinking. The
                 // playhead is in the pad's color: the normal view reversed, where the notes have
                 // the pad's color and the playhead is white.
@@ -470,7 +481,8 @@ public class DrumSequenceMode extends Layer {
                 pos = 0;
             }
             expectedNoteChanges.put(pos, dest -> applyValues(dest, noteStep));
-            cursorClip.setStep(pos, 0, (int) Math.round(noteStep.velocity() * 127), noteStep.duration());
+            cursorClip.setStep(0, pos, 0, (int) Math.round(noteStep.velocity() * 127), noteStep.duration(),
+                    noteStep.offset());
         }
     }
 
@@ -490,6 +502,8 @@ public class DrumSequenceMode extends Layer {
     private void handleMainEncoder(final int inc) {
         if (accentHandler.isHolding()) {
             accentHandler.handleMainEncoder(inc);
+        } else if (!getHeldNotes().isEmpty()) {
+            nudgeHeldNotes(inc);
         } else if (getShiftActive().get()) {
             resolutionHandler.handleMainEncoder(inc);
         } else {
@@ -500,11 +514,53 @@ public class DrumSequenceMode extends Layer {
     private void handeMainEncoderPress(final boolean press) {
         if (accentHandler.isHolding()) {
             accentHandler.handeMainEncoderPress(press);
+        } else if (!getHeldNotes().isEmpty()) {
+            if (press) {
+                resetNudgeOfHeldNotes();
+            } else {
+                oled.clearScreenDelayed();
+            }
         } else if (getShiftActive().get()) {
             resolutionHandler.handeMainEncoderPress(press);
         } else {
             padHandler.handleMainEncoderPress(press);
         }
+    }
+
+    /**
+     * Select knob with steps held: moves their notes off the grid, by 1% of the step per click (0.25%
+     * with Shift), and shows the nudge of the step pressed last on the second pad row.
+     */
+    private void nudgeHeldNotes(final int inc) {
+        notifyEncoderUsed();
+        final NoteStep focus = getFocusNote();
+        final boolean fine = isShiftHeld();
+        double shown = focus.offset();
+        for (final NoteStep note : getHeldNotes()) {
+            final double offset = StepValueBar.nudged(note.offset(), inc, fine);
+            if (offset != note.offset()) {
+                note.setOffset(offset);
+            }
+            if (note == focus) {
+                shown = offset;
+            }
+        }
+        showNudge(shown);
+    }
+
+    /** Push of the Select knob with steps held: their notes go back onto the grid. */
+    private void resetNudgeOfHeldNotes() {
+        notifyEncoderUsed();
+        getHeldNotes().forEach(note -> note.setOffset(0));
+        showNudge(0);
+    }
+
+    private void showNudge(final double offset) {
+        final NoteStepAccess nudge = NoteStepAccess.NUDGE;
+        oled.paramInfoText(nudge.getName(), offset, StepValueBar.nudgeText(offset), getDetails(getHeldNotes()),
+                nudge.getMin(), nudge.getMax());
+        oled.clearScreenDelayed();
+        enterStepValueBar(nudge);
     }
 
     public BooleanValueObject getShiftActive() {
@@ -722,7 +778,7 @@ public class DrumSequenceMode extends Layer {
             if (withValues) {
                 expectedNoteChanges.put(step.x(), step::applyTo);
             }
-            cursorClip.setStep(step.x(), 0, step.midiVelocity(), step.duration());
+            cursorClip.setStep(0, step.x(), 0, step.midiVelocity(), step.duration(), step.offset());
         }
         if (expectedNoteChanges.isEmpty()) {
             patternWritten(id);
@@ -836,7 +892,7 @@ public class DrumSequenceMode extends Layer {
         recurrenceEditor.exitRecurrenceEdit();
     }
 
-    /** Shows the value on the second pad row, if it is one the bar knows (velocity, chance, repeats). */
+    /** Shows the value on the second pad row, if it is one the bar knows (velocity, chance, repeats, nudge). */
     public void enterStepValueBar(final NoteStepAccess accessor) {
         if (StepValueBar.supports(accessor)) {
             // both use the second pad row
