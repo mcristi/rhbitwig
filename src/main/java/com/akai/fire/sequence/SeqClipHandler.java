@@ -11,6 +11,7 @@ import com.bitwig.extension.controller.api.ControllerHost;
 import com.bitwig.extension.controller.api.CursorTrack;
 import com.bitwig.extension.controller.api.PinnableCursorClip;
 import com.bitwig.extension.controller.api.Project;
+import com.bitwig.extension.controller.api.Transport;
 import com.bitwig.extensions.framework.Layer;
 
 import java.util.List;
@@ -40,6 +41,10 @@ public class SeqClipHandler {
     private int patternCopyTarget = -1;
     private int patternCopyId = 0;
 
+    // length of a new clip that has no clip before it to copy
+    private static final int NEW_CLIP_BEATS = 4;
+    private final Transport transport;
+
     public SeqClipHandler(final DrumSequencerExtension driver, final DrumSequenceMode parent, final Layer clipLayer) {
         this.parent = parent;
         this.cursorClip = parent.getCursorClip();
@@ -48,7 +53,41 @@ public class SeqClipHandler {
         cursorTrack.exists().markInterested();
         host = driver.host;
         project = host.getProject();
+        transport = host.createTransport();
         initClipControlButtons(clipLayer, driver);
+        initIdleScreen();
+    }
+
+    /**
+     * While nothing else is on the display it shows the clip that plays on the track: which one, how
+     * often it has looped and a bar with how far it is.
+     */
+    private void initIdleScreen() {
+        cursorTrack.name().addValueObserver(name -> updateIdleScreen());
+        cursorTrack.launcherClipProgress().addValueObserver(progress -> updateIdleScreen());
+        cursorTrack.launcherClipLoopCount().addValueObserver(count -> updateIdleScreen());
+        transport.isPlaying().addValueObserver(playing -> updateIdleScreen());
+    }
+
+    private void updateIdleScreen() {
+        final int playing = playingSlotIndex();
+        if (playing == -1 || !transport.isPlaying().get()) {
+            parent.getOled().clearIdleInfo();
+            return;
+        }
+        // counted like the launcher does: the first pass is loop 1
+        parent.getOled().setIdleInfo(cursorTrack.name().get(), "Clip " + (playing + 1),
+                "Loop " + (cursorTrack.launcherClipLoopCount().get() + 1), cursorTrack.launcherClipProgress().get());
+    }
+
+    /** @return the clip pad whose clip plays, -1 if none */
+    private int playingSlotIndex() {
+        for (int i = 0; i < slotBank.getSizeOfBank(); i++) {
+            if (slotBank.getItemAt(i).isPlaying().get()) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private void initClipControlButtons(final Layer clipLayer, final DrumSequencerExtension driver) {
@@ -80,7 +119,7 @@ public class SeqClipHandler {
             });
             cs.hasContent().markInterested();
             cs.isPlaybackQueued().markInterested();
-            cs.isPlaying().markInterested();
+            cs.isPlaying().addValueObserver(playing -> updateIdleScreen());
             cs.isRecording().markInterested();
             cs.isRecordingQueued().markInterested();
             cs.isSelected().markInterested();
@@ -142,32 +181,21 @@ public class SeqClipHandler {
         }
         if (parent.isCopyHeld() && parent.isShiftHeld()) {
             // only the selected pad's pattern, not the whole clip
-            if (slot.exists().get()) {
-                copyPatternTo(index, slot);
-            } else {
-                createScenesUpTo(index, () -> copyPatternTo(index, slot));
-            }
+            onSlot(index, slot, () -> copyPatternTo(index, slot));
             return;
         }
-        final boolean hasContent = slot.hasContent().get();
-        if (hasContent) {
+        if (slot.hasContent().get()) {
             if (parent.isDeleteHeld()) {
-                // NOTE: cursorClip.clearSteps removes the automations as well, so we avoid using it
-                slot.deleteObject();
-//                if (parent.isShiftHeld()) { // SHIFT + DELETE => remove clip
-//                    slot.deleteObject();
-//                } else { // DELETE => clear all steps
-//                    final int previous = selectedSlotIndex;
-//                    slot.select();
-//                    cursorClip.clearSteps();
-//                    if (previous != -1) {
-//                        slotBank.getItemAt(previous).select();
-//                    }
-//                }
-            } else if (parent.isCopyHeld()) { // copies note
-                if (selectedSlotIndex != -1 && selectedSlotIndex != index) {
-                    slot.replaceInsertionPoint().copySlotsOrScenes(slotBank.getItemAt(selectedSlotIndex));
+                if (parent.isShiftHeld()) {
+                    slot.deleteObject();
+                    showClipAction(index, "Deleted");
+                } else {
+                    // only the notes: the clip and its length stay
+                    slot.clearSteps();
+                    showClipAction(index, "Notes cleared");
                 }
+            } else if (parent.isCopyHeld()) { // copies note
+                copySelectedClipTo(index, slot);
             } else if (parent.isSelectHeld()) {
                 slot.select();
             } else if (parent.isShiftHeld()) {
@@ -176,26 +204,37 @@ public class SeqClipHandler {
                 slot.select();
                 slot.launch();
             }
-        } else if (!slot.exists().get()) {
-            // The project has fewer scenes than this slot needs. Add them for the two deliberate
-            // actions (copy a clip here, new clip here) and act once Bitwig reports the slot.
-            if (parent.isCopyHeld()) {
-                final int source = selectedSlotIndex;
-                if (source != -1 && source != index) {
-                    createScenesUpTo(index,
-                            () -> slot.replaceInsertionPoint().copySlotsOrScenes(slotBank.getItemAt(source)));
-                }
-            } else if (!parent.isSelectHeld() && !parent.isShiftHeld() && !parent.isDeleteHeld()) {
-                createScenesUpTo(index, () -> createClip(index, slot));
-            }
+        } else if (parent.isCopyHeld()) {
+            copySelectedClipTo(index, slot);
+        } else if (!parent.isSelectHeld() && !parent.isShiftHeld() && !parent.isDeleteHeld()) {
+            // a plain press of an empty pad makes a clip there; with a function button held there is
+            // nothing for that function to do on an empty pad
+            onSlot(index, slot, () -> createClip(index, slot));
+        }
+    }
+
+    private void showClipAction(final int index, final String action) {
+        parent.getOled().paramInfo("Clip " + (index + 1), action, cursorTrack.name().get());
+        parent.getOled().clearScreenDelayed();
+    }
+
+    /** Copy + clip pad: the selected clip goes there, replacing what the pad had. */
+    private void copySelectedClipTo(final int index, final ClipLauncherSlot slot) {
+        final int source = selectedSlotIndex;
+        if (source != -1 && source != index) {
+            onSlot(index, slot, () -> slot.replaceInsertionPoint().copySlotsOrScenes(slotBank.getItemAt(source)));
+        }
+    }
+
+    /**
+     * Runs the action on the slot. If the project has fewer scenes than the slot needs, they are added
+     * first and the action runs once Bitwig reports the slot.
+     */
+    private void onSlot(final int index, final ClipLauncherSlot slot, final Runnable action) {
+        if (slot.exists().get()) {
+            action.run();
         } else {
-            if (parent.isCopyHeld()) {
-                if (selectedSlotIndex != -1 && selectedSlotIndex != index) {
-                    slot.replaceInsertionPoint().copySlotsOrScenes(slotBank.getItemAt(selectedSlotIndex));
-                }
-            } else {
-                createClip(index, slot);
-            }
+            createScenesUpTo(index, action);
         }
     }
 
@@ -288,25 +327,21 @@ public class SeqClipHandler {
         }
     }
 
-    /** New clip in an empty slot: a copy of the clip before it (keeps automation), else an empty one. */
+    /**
+     * New clip in an empty slot: a copy of the nearest clip before it (keeps automation), else an empty
+     * one. Either way the new clip is selected, so its steps are on the pads at once.
+     */
     private void createClip(final int index, final ClipLauncherSlot slot) {
-        int prevClipIndex = index - 1;
-        int nonEmptyClipIndex = -1;
-
-        while (nonEmptyClipIndex == -1 && prevClipIndex > -1) {
-            final ClipLauncherSlot scene = slotBank.getItemAt(prevClipIndex);
-            if (scene.hasContent().get()) {
-                nonEmptyClipIndex = prevClipIndex;
+        for (int previous = index - 1; previous >= 0; previous--) {
+            final ClipLauncherSlot source = slotBank.getItemAt(previous);
+            if (source.hasContent().get()) {
+                slot.replaceInsertionPoint().copySlotsOrScenes(source);
+                slot.select();
+                return;
             }
-            prevClipIndex--;
         }
-
-        if (nonEmptyClipIndex == -1) {
-            slot.createEmptyClip(4);
-        } else {
-            slot.replaceInsertionPoint().copySlotsOrScenes(slotBank.getItemAt(nonEmptyClipIndex));
-            slot.select();
-        }
+        // creates it in this slot, as it is empty, and selects it
+        slotBank.createNewLauncherClip(index, NEW_CLIP_BEATS);
     }
 
     public void notifyBlink(final int blinkState) {

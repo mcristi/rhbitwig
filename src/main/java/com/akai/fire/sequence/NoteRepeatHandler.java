@@ -68,7 +68,6 @@ public class NoteRepeatHandler {
 	void handleMainEncoderPress() {
 		if (arp.isEnabled().get()) {
 			setNoteRateValue(DEFAULT_ARP_INDEX);
-			parent.getOled().clearScreenDelayed();
 			return;
 		}
 		final PadHandler padHandler = parent.getPadHandler();
@@ -157,6 +156,7 @@ public class NoteRepeatHandler {
 		this.currentArpRate = ARP_RATES[index];
 		arp.rate().set(currentArpRate);
 		parent.getOled().valueInfo("Note Repeat", GRID_RATES_STR[index]);
+		parent.getOled().clearScreenDelayed();
 	}
 
 	public void activate() {

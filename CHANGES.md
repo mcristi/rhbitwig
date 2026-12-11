@@ -10,8 +10,9 @@
 - Shift + Last step => duplicate clip content
 - Shift + Copy + Clip ⇒ copy only the selected pad's pattern (visible page, with all note values) into that clip, onto the same pad. An empty slot gets a clip of the same length first
 - Step colors reflect the note velocity: pad color at the normal velocity, fading to a darker, grayish color for lower velocities and to a darker, more saturated color up to the accent velocity
-- New clip action (on pressing empty pad) copies the previous clip to preserve automations
-- Delete clip is the default behavior (cursorClip.clearSteps() deletes the automations as well) 
+- New clip action (on pressing empty pad) copies the nearest clip before it to preserve automations; without one it creates an empty clip of 4 beats. Either way the new clip is selected. With Select, Shift or Delete held an empty pad does nothing
+- Delete + Clip ⇒ clear the notes of the clip, keeping the clip and its length; Shift + Delete + Clip ⇒ delete the clip (API 26, needs Bitwig Studio 6.2+)
+- While nothing else is on the display and a clip of the track plays, it shows the track, the clip, how often it has looped (counted like the launcher: the first pass is Loop 1) and a bar with how far it is (API 26 Beta API, needs Bitwig Studio 6.2+)
 
 ### Buttons
 - Accent value is reflected on the note repeat
@@ -100,3 +101,4 @@ What the knob does depends on the mode; the first that applies wins: step held, 
 
 ### General
 - Connected controllers indicator shows the pads icon (API 26, needs Bitwig Studio 6.2+)
+- The extension is flagged as using Beta API: the clip progress and loop count of the idle display are still Beta API in Bitwig Studio 6.2, and without the flag the extension does not start. Beta API may change or go away, so the extension may stop loading after a Bitwig update

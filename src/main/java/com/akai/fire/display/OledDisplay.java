@@ -29,6 +29,19 @@ public class OledDisplay {
 	private long clearTask = -1;
 	private long logoBlock;
 
+	// Idle: the screen was cleared and nothing was shown since. That is when the idle screen is up, if
+	// there is one (see setIdleInfo).
+	private boolean idle = false;
+	// what the idle screen is to show, idleName == null for nothing
+	private String idleTitle;
+	private String idleName;
+	private String idleValue;
+	private double idleProgress;
+	// what of it is on the screen right now, to send only what changed
+	private boolean idleDrawn = false;
+	private String idleDrawnText;
+	private int idleDrawnBar = -1;
+
 	public enum Fill {
 		Empty, Solid, Fifty, Hatch;
 	}
@@ -67,6 +80,65 @@ public class OledDisplay {
 			screenBlank = true;
 		}
 		inGraphicsMode = false;
+		idle = true;
+		idleDrawn = false;
+	}
+
+	/**
+	 * What to show while nothing else is on the screen, in the layout of a parameter: a small title, two
+	 * lines and a bar. It appears as soon as the screen is cleared and gives way to anything else.
+	 *
+	 * @param progress 0..1 for the bar
+	 */
+	public void setIdleInfo(final String title, final String name, final String value, final double progress) {
+		idleTitle = title;
+		idleName = name;
+		idleValue = value;
+		idleProgress = progress;
+	}
+
+	/** Nothing to show while idle: the screen stays dark. */
+	public void clearIdleInfo() {
+		idleName = null;
+	}
+
+	/** Something else is about to be drawn: the idle screen goes, so that nothing of it is left over. */
+	private void leaveIdle() {
+		if (idleDrawn) {
+			midiOut.sendSysex(emptyScreenSysex);
+			idleDrawn = false;
+		}
+		idle = false;
+	}
+
+	private void updateIdleScreen() {
+		if (!idle) {
+			return;
+		}
+		if (idleName == null) {
+			if (idleDrawn) {
+				midiOut.sendSysex(emptyScreenSysex);
+				screenBlank = true;
+				idleDrawn = false;
+			}
+			return;
+		}
+		final String text = idleTitle + "\n" + idleName + "\n" + idleValue;
+		if (!idleDrawn || !text.equals(idleDrawnText)) {
+			writeString(0, TextJustification.CENTER, 0, idleTitle);
+			writeString(2, TextJustification.CENTER, 1, idleName);
+			writeString(2, TextJustification.CENTER, 3, idleValue);
+			writeString(0, TextJustification.CENTER, 5, "");
+			idleDrawnText = text;
+			idleDrawnBar = -1;
+		}
+		final int bar = (int) Math.round(Math.max(0, Math.min(1, idleProgress)) * GENERAL_BAR_WIDTH);
+		if (bar != idleDrawnBar) {
+			writeBar(true, GENERAL_BAR_WIDTH, 1, Fill.Fifty, Fill.Empty, 6, 0, bar);
+			idleDrawnBar = bar;
+		}
+		idleDrawn = true;
+		screenBlank = false;
 	}
 
 	public void sendImage(final int[] imageData) {
@@ -75,6 +147,9 @@ public class OledDisplay {
 	}
 
 	public void sendImageData(final int[] imageData) {
+		// the image covers the whole screen
+		idleDrawn = false;
+		idle = false;
 		midiOut.sendSysex(buildImageSysex(imageData));
 		screenBlank = false;
 	}
@@ -97,6 +172,12 @@ public class OledDisplay {
 	}
 
 	public void showBar(final boolean outline, final int width, final int height, final Fill foreground,
+			final Fill background, final int offset, final int start, final int end) {
+		leaveIdle();
+		writeBar(outline, width, height, foreground, background, offset, start, end);
+	}
+
+	private void writeBar(final boolean outline, final int width, final int height, final Fill foreground,
 			final Fill background, final int offset, final int start, final int end) {
 		oledBar[7] = (byte) width;
 		oledBar[8] = (byte) height;
@@ -300,6 +381,13 @@ public class OledDisplay {
 		if (inGraphicsMode) {
 			clearScreen();
 		}
+		leaveIdle();
+		writeString(fontSize, justification, placement, text);
+		clearTask = -1;
+	}
+
+	private void writeString(final int fontSize, final TextJustification justification, final int placement,
+			final String text) {
 		if (placement > 7 || fontSize > 3) {
 			return;
 		}
@@ -317,7 +405,6 @@ public class OledDisplay {
 		}
 		midiOut.sendSysex(sysex);
 		screenBlank = false;
-		clearTask = -1;
 	}
 
 	public void notifyBlink(final int blinkTicks) {
@@ -332,6 +419,7 @@ public class OledDisplay {
 				clearScreen();
 			}
 		}
+		updateIdleScreen();
 	}
 
 }

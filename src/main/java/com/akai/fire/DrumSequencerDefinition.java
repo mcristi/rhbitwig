@@ -59,6 +59,16 @@ public class DrumSequencerDefinition extends ControllerExtensionDefinition {
         return 26;
     }
 
+    /**
+     * The clip progress and loop count of the idle screen (Track.launcherClipProgress(),
+     * launcherClipLoopCount()) are still Beta API in Bitwig Studio 6.2: without this flag the
+     * extension does not start.
+     */
+    @Override
+    public boolean isUsingBetaAPI() {
+        return true;
+    }
+
     @Override
     public ControllerIcon getIcon() {
         return ControllerIcon.PADS;

@@ -12,7 +12,7 @@ public class FunctionInfo {
 	static {
 		INFO1.put(NoteAssign.MUTE_1, new FunctionInfo("Select", "Pad: select pad\nClip: select clip\nStep: select steps"));
 		INFO1.put(NoteAssign.MUTE_2, new FunctionInfo("Copy", "Pad: from selected\nClip: from selected\nStep: copy steps"));
-		INFO1.put(NoteAssign.MUTE_3, new FunctionInfo("Delete", "Pad: clear notes\nClip: delete clip"));
+		INFO1.put(NoteAssign.MUTE_3, new FunctionInfo("Delete", "Pad: clear notes\nClip: clear notes\nShift+clip: delete it"));
 		INFO1.put(NoteAssign.MUTE_4, new FunctionInfo("Last Step", "Step: set last step\nShift+step: duplicate"));
 
 		INFO2.put(NoteAssign.MUTE_1, new FunctionInfo("Mute", "Pad: Mute\nSelect: unmute all"));
