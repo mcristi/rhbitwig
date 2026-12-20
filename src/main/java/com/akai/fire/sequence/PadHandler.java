@@ -12,7 +12,7 @@ import com.akai.fire.display.OledDisplay.TextJustification;
 import com.akai.fire.lights.BiColorLightState;
 import com.akai.fire.lights.RgbLigthState;
 import com.akai.fire.sequence.NoteAction.Type;
-import com.akai.midimix.MidiMix;
+import com.akai.link.PadPages;
 import com.bitwig.extension.controller.api.*;
 import com.bitwig.extensions.framework.Layer;
 import com.bitwig.extensions.framework.values.BooleanValueObject;
@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.function.IntConsumer;
 import java.util.List;
 
-public class PadHandler implements MidiMix.FirePads {
+public class PadHandler {
 
     final DrumSequenceMode parent;
     private final PinnableCursorClip cursorClip;
@@ -38,7 +38,7 @@ public class PadHandler implements MidiMix.FirePads {
     PadContainer selectedPad;
     int selectedPadIndex = -1;
     private int drumScrollOffset;
-    // told when the pad page changes (the MIDI Mix, which is tied to it)
+    // told when the pad page changes (the MIDI Mix and the LPD8, which are tied to it)
     private IntConsumer pageListener;
     // told the key of a pad whose device got selected with Select + pad, or that was newly set up
     // (the MIDI Mix goes there)
@@ -53,10 +53,9 @@ public class PadHandler implements MidiMix.FirePads {
     private final boolean[] padExists = new boolean[128];
     // highest pad page position at which all 16 pads still are valid keys (0..127)
     private static final int MAX_SCROLL_POSITION = 128 - 16;
-    // Bitwig's Drum Machine pages are 16 keys from C1 (36) up and down. That leaves a single row of
-    // 4 below the lowest full page and 3 rows above the highest one; a page move never goes there.
-    private static final int LOWEST_FULL_PAGE = 4;
-    private static final int HIGHEST_FULL_PAGE = 100;
+    // the full pages a page move stays on
+    private static final int LOWEST_FULL_PAGE = PadPages.LOWEST_FULL_PAGE;
+    private static final int HIGHEST_FULL_PAGE = PadPages.HIGHEST_FULL_PAGE;
     // Moving the pad page makes Bitwig report the selected pad again at its new position. Until this
     // time that must not put up the "Selected Pad" screen, the page info is shown instead.
     private long padPageScrolledUntil = -1;
@@ -412,15 +411,20 @@ public class PadHandler implements MidiMix.FirePads {
         deviceSelectListener = listener;
     }
 
-    @Override
+    /** @return the key of the first of the 16 pads */
     public int position() {
         return drumScrollOffset;
     }
 
-    @Override
+    /**
+     * Moves one page of 16 pads, for the MIDI Mix.
+     *
+     * @param dir +1 for up, -1 for down
+     * @return false if there is no page in that direction
+     */
     public boolean scrollPage(final int dir) {
-        final int target = padBank.scrollPosition().get() + dir * 16;
-        if (target < LOWEST_FULL_PAGE || target > HIGHEST_FULL_PAGE) {
+        final int target = PadPages.pageTarget(padBank.scrollPosition().get(), dir);
+        if (target == -1) {
             return false;
         }
         // as for the Fire's own page buttons: no "Selected Pad" screen for the pad moving along
@@ -429,7 +433,7 @@ public class PadHandler implements MidiMix.FirePads {
         return true;
     }
 
-    @Override
+    /** Flashes the pads of the given keys, to show what the MIDI Mix covers now. */
     public void flash(final int firstKey, final int count) {
         flashFirstKey = firstKey;
         flashCount = count;

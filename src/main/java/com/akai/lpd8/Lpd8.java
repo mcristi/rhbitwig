@@ -8,11 +8,11 @@ import com.bitwig.extension.controller.api.Track;
 import com.bitwig.extensions.framework.values.Midi;
 
 /**
- * Akai LPD8 mk2 next to the Fire and the MIDI Mix.
+ * Akai LPD8 mk2, on its own or next to the Fire and the MIDI Mix (see {@link Lpd8Extension}).
  * <ul>
  * <li>Pads in note mode: the notes go to Bitwig as they are.</li>
- * <li>Pads in CC mode (CC 71..78): they play the 8 drum pads the MIDI Mix is on, with the value the
- * pad sends as velocity. If the drum track is armed the hits go in as played notes, so they can be
+ * <li>Pads in CC mode (CC 71..78): they play 8 drum pads, those the MIDI Mix is on if that is
+ * there, with the value the pad sends as velocity. If the drum track is armed the hits go in as played notes, so they can be
  * recorded; if it is not, they are played on the track directly, so they are heard anyway.</li>
  * <li>Knobs: not handled here, they are mapped by hand in Bitwig.</li>
  * </ul>

@@ -7,8 +7,10 @@ import com.akai.fire.display.OledDisplay;
 import com.akai.fire.lights.BiColorLightState;
 import com.akai.fire.lights.RgbLigthState;
 import com.akai.fire.sequence.DrumSequenceMode;
-import com.akai.lpd8.Lpd8;
-import com.akai.midimix.MidiMix;
+import com.akai.fire.sequence.PadHandler;
+import com.akai.link.Link;
+import com.akai.link.Messages;
+import com.akai.link.TrackSync;
 import com.bitwig.extension.api.util.midi.ShortMidiMessage;
 import com.bitwig.extension.callback.ShortMidiMessageReceivedCallback;
 import com.bitwig.extension.controller.ControllerExtension;
@@ -21,6 +23,13 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * The Akai Fire as drum sequencer. The Akai MIDI Mix and LPD8 mk2 that belong to it have extensions
+ * of their own (MidiMixExtension, Lpd8Extension), so that each controller works without the others
+ * being connected. When they run, the Fire tells them over OSC (see {@link Link}) which 16 drum
+ * pads it shows and which track it is pinned to, and does for the MIDI Mix what that asks for:
+ * move the pad page, flash pads, show on the display what the MIDI Mix changes.
+ */
 public class DrumSequencerExtension extends ControllerExtension {
     private HardwareSurface surface;
     private Transport transport;
@@ -48,8 +57,7 @@ public class DrumSequencerExtension extends ControllerExtension {
     private final Map<NoteAssign, BiColorButton> controlButtons = new HashMap<>();
     private NoteInput noteInput;
     private DrumSequenceMode drumSequenceMode;
-    private MidiMix midiMix;
-    private Lpd8 lpd8;
+    private Link link;
     private ViewCursorControl viewControl;
 
     private OledDisplay oled;
@@ -84,15 +92,7 @@ public class DrumSequencerExtension extends ControllerExtension {
         //setUpPreferences();
 
         drumSequenceMode = new DrumSequenceMode(this);
-        // second pair of ports: the MIDI Mix, which shows what it changes on the Fire's display
-        midiMix = new MidiMix(host, surface, host.getMidiInPort(1), host.getMidiOutPort(1),
-                viewControl.getCursorTrack(), oled);
-        // the 8 pads of the MIDI Mix are one half of the 16 pads on the Fire
-        midiMix.linkTo(drumSequenceMode.getPadHandler());
-        drumSequenceMode.getPadHandler().setPageListener(midiMix::firePageChanged);
-        drumSequenceMode.getPadHandler().setDeviceSelectListener(midiMix::showPad);
-        // third input: the LPD8, whose pads in CC mode play the 8 pads the MIDI Mix is on
-        lpd8 = new Lpd8(host.getMidiInPort(2), viewControl.getCursorTrack(), midiMix::getPosition);
+        setUpLink();
         midiOut.sendSysex(DEV_INQ);
 
         oled.showLogo();
@@ -100,6 +100,37 @@ public class DrumSequencerExtension extends ControllerExtension {
         drumSequenceMode.activate();
         host.scheduleTask(this::handlePing, 100);
         // getHost().showPopupNotification("Init Akai Fire: Drum Sequencer");
+    }
+
+    /** What the Fire tells the MIDI Mix and LPD8 extensions, and what it does for the MIDI Mix. */
+    private void setUpLink() {
+        link = new Link(host, Link.Peer.FIRE);
+        final PadHandler pads = drumSequenceMode.getPadHandler();
+        final TrackSync.Publisher track = new TrackSync.Publisher(host, link, viewControl.getCursorTrack());
+
+        // the 8 pads of the MIDI Mix are one half of the 16 pads on the Fire
+        pads.setPageListener(position -> link.sendToOthers(Messages.FIRE_PAGE, position));
+        pads.setDeviceSelectListener(key -> link.send(Link.Peer.MIDI_MIX, Messages.FIRE_PAD_SELECTED, key));
+        link.onPeerChange((peer, present) -> {
+            if (present) {
+                track.sendTo(peer);
+                link.send(peer, Messages.FIRE_PAGE, pads.position());
+            }
+        });
+
+        link.on(Messages.FIRE_SCROLL_PAGE, message -> pads.scrollPage(Link.intArg(message, 0)));
+        link.on(Messages.FIRE_FLASH, message -> pads.flash(Link.intArg(message, 0), Link.intArg(message, 1)));
+        // the MIDI Mix shows what it changes on the Fire's display
+        link.on(Messages.FIRE_SHOW_PARAMETER, message -> {
+            oled.parameterInfo(Link.stringArg(message, 0), Link.stringArg(message, 1), Link.doubleArg(message, 2),
+                    Link.stringArg(message, 3), false);
+            oled.clearScreenDelayed();
+        });
+        link.on(Messages.FIRE_SHOW_MESSAGE, message -> {
+            oled.paramInfo(Link.stringArg(message, 0), Link.stringArg(message, 1), Link.stringArg(message, 2));
+            oled.clearScreenDelayed();
+        });
+        link.start();
     }
 
     private void handlePing() {
@@ -288,8 +319,7 @@ public class DrumSequencerExtension extends ControllerExtension {
 
     @Override
     public void exit() {
-        midiMix.exit();
-        lpd8.exit();
+        link.exit();
         // The Fire keeps its last LED, pad and OLED state, so switch everything off.
         for (final NoteAssign assign : NoteAssign.values()) {
             if (assign != NoteAssign.KNOB_MODE_LIGHT && assign != NoteAssign.ENCODER_PRESS) {

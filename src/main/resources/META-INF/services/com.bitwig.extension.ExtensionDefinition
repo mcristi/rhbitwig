@@ -1,1 +1,3 @@
 com.akai.fire.DrumSequencerDefinition
+com.akai.midimix.MidiMixDefinition
+com.akai.lpd8.Lpd8Definition

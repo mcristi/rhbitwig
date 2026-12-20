@@ -1,6 +1,7 @@
 package com.akai.midimix;
 
-import com.akai.fire.display.OledDisplay;
+import java.util.function.IntConsumer;
+
 import com.bitwig.extension.controller.api.AbsoluteHardwareKnob;
 import com.bitwig.extension.controller.api.ControllerHost;
 import com.bitwig.extension.controller.api.CursorDeviceFollowMode;
@@ -20,8 +21,9 @@ import com.bitwig.extension.controller.api.Send;
 import com.bitwig.extensions.framework.values.Midi;
 
 /**
- * Akai MIDI Mix as a mixer for 8 pads of the Drum Machine, living in the same extension as the Akai
- * Fire so that the Fire's display can show what the MIDI Mix is changing.
+ * Akai MIDI Mix as a mixer for 8 pads of the Drum Machine. It is an extension of its own, which
+ * works together with the Akai Fire extension when that runs too (see {@link Fire}): the Fire's
+ * display then shows what the MIDI Mix is changing.
  * <ul>
  * <li>Faders: pad volume. Master fader: track volume.</li>
  * <li>The three knobs of a channel, top to bottom, in one of three layouts: hybrid = 2nd remote
@@ -33,14 +35,21 @@ import com.bitwig.extensions.framework.values.Midi;
  * for the plug-in on the selected pad, see toggleMacroLearn. Bank left / right: next / previous 8
  * pads.</li>
  * </ul>
- * The 8 pads always are the left or the right half of the 16 pads on the Fire: the bank buttons go
- * from half to half and take the Fire's page along, and the Fire's page buttons take the MIDI Mix
- * along. Each change flashes the 8 pads on the Fire.
+ * With the Fire, the 8 pads always are the left or the right half of the 16 pads on the Fire: the
+ * bank buttons go from half to half and take the Fire's page along, and the Fire's page buttons
+ * take the MIDI Mix along. Each change flashes the 8 pads on the Fire. Without the Fire the bank
+ * buttons go 8 pads up or down, and nothing is shown.
  */
 public class MidiMix {
 
-    /** The 16 drum pads on the Fire, which the 8 channels of the MIDI Mix are tied to. */
-    public interface FirePads {
+    /**
+     * The Fire, as far as the MIDI Mix deals with it: the 16 drum pads the 8 channels are tied to,
+     * and the display. It is run by another extension, which may not be there.
+     */
+    public interface Fire {
+        /** @return false if the Fire's extension is not running: then nothing else here does anything */
+        boolean isPresent();
+
         /** @return the key of the first of the 16 pads */
         int position();
 
@@ -54,6 +63,12 @@ public class MidiMix {
 
         /** Flashes the pads of the given keys, to show what the MIDI Mix covers now. */
         void flash(int firstKey, int count);
+
+        /** Shows a parameter with its value (0..1, for the bar) on the display for a moment. */
+        void showParameter(String element, String parameterName, double value, String displayedValue);
+
+        /** Shows a message on the display for a moment. */
+        void showMessage(String title, String text, String element);
     }
 
     private static final int NUM_CHANNELS = 8;
@@ -108,7 +123,6 @@ public class MidiMix {
 
     private final ControllerHost host;
     private final MidiOut midiOut;
-    private final OledDisplay oled;
     private final CursorTrack cursorTrack;
     private final DrumPadBank drumPadBank;
     private boolean hasDrumPads = false;
@@ -133,7 +147,9 @@ public class MidiMix {
     private boolean redrawPending = false;
     // the values Bitwig reports for the knobs while starting up are not the user turning them
     private boolean started = false;
-    private FirePads fire;
+    private final Fire fire;
+    // told the key of the first of the 8 pads whenever it changes (the LPD8, which plays them)
+    private IntConsumer positionListener;
     // Mapping mode of the Solo button, see toggleMacroLearn: the channel whose plug-in is being
     // mapped (-1 = the mode is off) and the remote control that waits for a parameter (-1 = none)
     private static final int LEARN_SLOTS = 2;
@@ -159,14 +175,13 @@ public class MidiMix {
     private long bankPressedAt = -1;
 
     /**
-     * @param cursorTrack the track the Fire works on, so that both controllers follow (and pin) the
-     *                    same track
+     * @param cursorTrack the track with the Drum Machine
      */
     public MidiMix(final ControllerHost host, final HardwareSurface surface, final MidiIn midiIn,
-                   final MidiOut midiOut, final CursorTrack cursorTrack, final OledDisplay oled) {
+                   final MidiOut midiOut, final CursorTrack cursorTrack, final Fire fire) {
         this.host = host;
         this.midiOut = midiOut;
-        this.oled = oled;
+        this.fire = fire;
         this.cursorTrack = cursorTrack;
 
         java.util.Arrays.fill(knobLayout, KnobLayout.HYBRID);
@@ -222,8 +237,11 @@ public class MidiMix {
             for (int i = 0; i < NUM_CHANNELS; i++) {
                 updateBindings(i);
             }
-            if (started && fire != null) {
+            if (started && fire.isPresent()) {
                 fire.flash(pos, NUM_CHANNELS);
+            }
+            if (positionListener != null) {
+                positionListener.accept(pos);
             }
             if (System.currentTimeMillis() - bankPressedAt < SHOWN_MS) {
                 bankPressedAt = -1;
@@ -357,9 +375,8 @@ public class MidiMix {
         return scrollPosition;
     }
 
-    /** Ties the 8 channels to the Fire's 16 pads, see the class description. */
-    public void linkTo(final FirePads firePads) {
-        fire = firePads;
+    public void setPositionListener(final IntConsumer listener) {
+        positionListener = listener;
     }
 
     /** The Fire shows another page: stay on the same half of it. */
@@ -372,7 +389,7 @@ public class MidiMix {
      * 16 pads that the channels are not on, go to that half, so the pad is on the MIDI Mix too.
      */
     public void showPad(final int key) {
-        if (fire == null) {
+        if (!fire.isPresent()) {
             return;
         }
         final int padHalf = (key - fire.position()) / NUM_CHANNELS;
@@ -382,10 +399,13 @@ public class MidiMix {
         }
     }
 
-    /** Next / previous 8 pads: the other half of the Fire's page, or the adjoining half of its next page. */
+    /**
+     * Next / previous 8 pads. With the Fire: the other half of its page, or the adjoining half of
+     * its next page.
+     */
     private void scrollBank(final int dir) {
         bankPressedAt = System.currentTimeMillis();
-        if (fire == null) {
+        if (!fire.isPresent()) {
             if (dir > 0) {
                 drumPadBank.scrollPageForwards();
             } else {
@@ -710,15 +730,13 @@ public class MidiMix {
             return;
         }
         lastRedraw = System.currentTimeMillis();
-        oled.parameterInfo(shownElement, shownParameter.name().get(), shownParameter.value().get(),
-                shownParameter.displayedValue().get(), false);
-        oled.clearScreenDelayed();
+        fire.showParameter(shownElement, shownParameter.name().get(), shownParameter.value().get(),
+                shownParameter.displayedValue().get());
     }
 
     private void showMessage(final String element, final String title, final String text) {
         shownParameter = null;
-        oled.paramInfo(title, text, element);
-        oled.clearScreenDelayed();
+        fire.showMessage(title, text, element);
     }
 
     /** Shows which keys the 8 channels cover. */

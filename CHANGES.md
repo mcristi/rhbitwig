@@ -36,21 +36,6 @@
   - Recurrence (green): pattern editor as before. The last pad of the row switches the step between Fill on (blue) and Always (grey)
 - Modes will reflect step or pad mode and cycle accordingly
 
-### Akai MIDI Mix
-- The extension now also drives an Akai MIDI Mix (second MIDI in / out port of the controller) for shaping the sound of 8 pads of the Drum Machine: faders = pad volume, master fader = track volume, bank left / right = next / previous 8 pads
-- The three knobs of a channel (top to bottom) have three layouts, remembered per pad: hybrid (default, no LED) = 2nd remote control of the pad's first device, send 1, send 2; parameters (mute button, amber LED) = 1st, 2nd, 3rd remote control (for a pad that starts with a Note Transpose: its 2nd remote control, then the 1st and 2nd of the device after it); sends (rec arm button, red LED) = send 1, 2, 3. Pressing the lit button goes back to hybrid
-- Solo button: mapping mode for the plug-in on the pad that is selected in Bitwig, if it is one of the 8 on the MIDI Mix (the device after its Note Transpose). Its remote controls 1 and 2 that are still empty are mapped. If both are mapped already, a new remote controls page is created for the plug-in, the MIDI Mix switches to it and the two are mapped there (Bitwig does not let a script delete or overwrite a mapping; the old page stays and can be removed in Bitwig). The pad goes to the parameters layout and its mute button flashes slowly (the Solo button's own LED cannot be switched by software); the next parameters touched in Bitwig (by mouse on the plug-in or from another controller) become remote control 1 and 2, which that layout has on knobs 2 and 3. The mute button flashes fast twice for each. Pressing Solo again, or any mute or rec arm button, cancels
-- The 8 pads of the MIDI Mix always are the left or the right half of the 16 pads on the Fire. Its bank buttons go from half to half and take the Fire's page along; the Fire's Pattern up / down take the MIDI Mix along. Select + pad on the Fire, and setting up an empty pad, also bring the MIDI Mix to the half that pad is on. Each change flashes the 8 pads on the Fire white three times
-- Whatever is moved on the MIDI Mix is shown on the Fire's display: pad, parameter, value and a bar; the knob layout after a switch; and the key range of the 8 pads after a bank change
-- The stand-alone MIDI Mix extension has to be switched off in Bitwig when this one is used
-
-### Akai LPD8 mk2
-- The extension also listens to an Akai LPD8 mk2 (third MIDI input / output of the controller)
-- Pads in note mode: the notes go to Bitwig as they are
-- Pads in CC mode (CC 71 - 78): they play the 8 drum pads the MIDI Mix is on, with the value the pad sends as velocity. With the drum track armed the hits arrive as played notes and can be recorded; with it not armed they are played on the track directly, so they are heard anyway (but not recorded)
-- Knobs: mapped by hand in Bitwig
-- The stand-alone LPD8 extension has to be switched off in Bitwig when this one is used
-
 ### Select mode
 - Select + Pad: select the relevant instrument device in the currently selected drum chain for the given pad
 
@@ -102,3 +87,26 @@ What the knob does depends on the mode; the first that applies wins: step held, 
 ### General
 - Connected controllers indicator shows the pads icon (API 26, needs Bitwig Studio 6.2+)
 - The extension is flagged as using Beta API: the clip progress and loop count of the idle display are still Beta API in Bitwig Studio 6.2, and without the flag the extension does not start. Beta API may change or go away, so the extension may stop loading after a Bitwig update
+
+## Akai MIDI Mix
+- An Akai MIDI Mix (extension "Drum Sequencer - MIDI Mix") shapes the sound of 8 pads of the Drum Machine: faders = pad volume, master fader = track volume, bank left / right = next / previous 8 pads
+- The three knobs of a channel (top to bottom) have three layouts, remembered per pad: hybrid (default, no LED) = 2nd remote control of the pad's first device, send 1, send 2; parameters (mute button, amber LED) = 1st, 2nd, 3rd remote control (for a pad that starts with a Note Transpose: its 2nd remote control, then the 1st and 2nd of the device after it); sends (rec arm button, red LED) = send 1, 2, 3. Pressing the lit button goes back to hybrid
+- Solo button: mapping mode for the plug-in on the pad that is selected in Bitwig, if it is one of the 8 on the MIDI Mix (the device after its Note Transpose). Its remote controls 1 and 2 that are still empty are mapped. If both are mapped already, a new remote controls page is created for the plug-in, the MIDI Mix switches to it and the two are mapped there (Bitwig does not let a script delete or overwrite a mapping; the old page stays and can be removed in Bitwig). The pad goes to the parameters layout and its mute button flashes slowly (the Solo button's own LED cannot be switched by software); the next parameters touched in Bitwig (by mouse on the plug-in or from another controller) become remote control 1 and 2, which that layout has on knobs 2 and 3. The mute button flashes fast twice for each. Pressing Solo again, or any mute or rec arm button, cancels
+- Without the Fire: it works on the Drum Machine of the selected track, the bank buttons go 8 pads up or down, and nothing is shown or flashed
+- With the Fire: the 8 pads of the MIDI Mix always are the left or the right half of the 16 pads on the Fire. Its bank buttons go from half to half and take the Fire's page along; the Fire's Pattern up / down take the MIDI Mix along. Select + pad on the Fire, and setting up an empty pad, also bring the MIDI Mix to the half that pad is on. Each change flashes the 8 pads on the Fire white three times
+- With the Fire: whatever is moved on the MIDI Mix is shown on the Fire's display: pad, parameter, value and a bar; the knob layout after a switch; and the key range of the 8 pads after a bank change
+- The stand-alone MIDI Mix extension has to be switched off in Bitwig when this one is used
+
+## Akai LPD8 mk2
+- An Akai LPD8 mk2 has the extension "Drum Sequencer - LPD8" (MIDI input only, nothing is sent to it)
+- Pads in note mode: the notes go to Bitwig as they are
+- Pads in CC mode (CC 71 - 78): they play the 8 drum pads the MIDI Mix is on, with the value the pad sends as velocity. Without the MIDI Mix they play the first 8 of the Fire's 16 pads; without the Fire too, the 8 pads from C1 up on the selected track. With the drum track armed the hits arrive as played notes and can be recorded; with it not armed they are played on the track directly, so they are heard anyway (but not recorded)
+- Knobs: mapped by hand in Bitwig
+- The stand-alone LPD8 extension has to be switched off in Bitwig when this one is used
+
+## Three extensions, linked over OSC
+- The Fire, the MIDI Mix and the LPD8 mk2 each have an extension of their own now (one file, `DrumSequencer.bwextension`, three controllers in Bitwig: "Drum Sequencer", "Drum Sequencer - MIDI Mix", "Drum Sequencer - LPD8"). Each works with only its own controller connected; before, all three had to be on
+- When more than one of them runs they behave as before, as described below: they tell each other over OSC what the others need to know. Each listens on a UDP port of this computer only (127.0.0.1; Fire 9471, MIDI Mix 9472, LPD8 9473) (API 26, needs Bitwig Studio 6.2+). The order in which they start does not matter, and one can be connected or switched off later. If a port is taken by another program, that extension says so in the controller script console and works on its own
+- What is shared: the Fire's page of 16 pads, the 8 pads the MIDI Mix is on, the pads to flash and the texts for the Fire's display, and the track the Fire is pinned to
+- Pinned track: the MIDI Mix and the LPD8 go to the track the Fire is pinned to and stay there; unpinned, all three follow the track selected in Bitwig. This reaches the first 128 tracks of the project (counted with the tracks inside groups); for a track pinned beyond that the other two stay on the selected track
+- In Bitwig's controller settings the old "Fire + MIDIMix + LPD8" controller becomes the Fire alone (one MIDI in / out); the MIDI Mix and the LPD8 have to be added once (they are found automatically by their port names)
